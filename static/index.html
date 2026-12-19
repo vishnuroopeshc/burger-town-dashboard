@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Burger Town · Sales Analytics</title>
+<script src="/static/vendor/chart.umd.js"></script>
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #f6f6f7; --surface: #ffffff; --border: #e6e6e8;
+    --text: #191919; --text-2: #666666; --grid: #ececee;
+    --s1: #257de0; --s2: #f47230; --s3: #00b894;
+    --good: #008a17; --bad: #ec4647;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --bg: #101012; --surface: #191919; --border: #2a2a2d;
+      --text: #efefef; --text-2: #9c9c9c; --grid: #2a2a2d;
+      --s1: #338ced; --s2: #e76624; --s3: #00a888;
+      --good: #0aac23; --bad: #eb6263;
+    }
+  }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { padding: 20px 24px 8px; display: flex; flex-wrap: wrap; gap: 12px; align-items: baseline; justify-content: space-between; }
+  h1 { font-size: 20px; margin: 0; font-weight: 650; }
+  .sub { color: var(--text-2); font-size: 13px; }
+  main { padding: 0 24px 40px; max-width: 1400px; margin: 0 auto; }
+
+  .filters { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 10px 0 12px;
+             display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+  .field { display: flex; flex-direction: column; gap: 3px; }
+  .field > label { font-size: 11px; color: var(--text-2); text-transform: uppercase; letter-spacing: .04em; }
+  input[type=date], select, summary.btn, button {
+    height: 34px; padding: 0 10px; border: 1px solid var(--border); border-radius: 8px;
+    background: var(--surface); color: var(--text); font: inherit; }
+  button { cursor: pointer; } button:hover, summary.btn:hover { border-color: var(--text-2); }
+  button.primary { background: var(--s1); border-color: var(--s1); color: #fff; }
+  button.chip { height: 28px; font-size: 12px; padding: 0 9px; }
+  button.chip.on { background: var(--text); color: var(--bg); border-color: var(--text); }
+  details.dd { position: relative; }
+  summary.btn { list-style: none; display: flex; align-items: center; min-width: 130px; cursor: pointer; white-space: nowrap; }
+  summary.btn::-webkit-details-marker { display: none; }
+  summary.btn::after { content: "▾"; margin-left: auto; padding-left: 8px; color: var(--text-2); }
+  .menu { position: absolute; top: 38px; left: 0; z-index: 10; min-width: 190px; max-height: 280px; overflow: auto;
+          background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 6px;
+          box-shadow: 0 8px 24px rgba(0,0,0,.15); }
+  .menu label { display: flex; gap: 8px; align-items: center; padding: 5px 8px; border-radius: 6px; cursor: pointer; }
+  .menu label:hover { background: var(--bg); }
+
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin: 6px 0 14px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; min-width: 0; }
+  .kpi .label { color: var(--text-2); font-size: 12px; }
+  .kpi .value { font-size: 26px; font-weight: 650; letter-spacing: -.01em; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .kpi .delta { font-size: 12px; margin-top: 2px; color: var(--text-2); }
+  .delta .up { color: var(--good); font-weight: 600; } .delta .down { color: var(--bad); font-weight: 600; }
+
+  .grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 12px; }
+  .span12 { grid-column: span 12; } .span8 { grid-column: span 8; } .span6 { grid-column: span 6; }
+  .span4 { grid-column: span 4; }
+  @media (max-width: 1000px) { .span8, .span6, .span4 { grid-column: span 12; } }
+  .card h2 { font-size: 14px; margin: 0; font-weight: 600; }
+  .card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+  .tools { display: flex; gap: 6px; align-items: center; }
+  .plot { position: relative; height: 280px; }
+  .plot.tall { height: 340px; }
+  table.t { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  table.t th, table.t td { text-align: right; padding: 4px 6px; border-bottom: 1px solid var(--border); }
+  table.t th:first-child, table.t td:first-child { text-align: left; }
+  .tablewrap { max-height: 280px; overflow: auto; }
+  ul.insights { margin: 0; padding-left: 18px; } ul.insights li { margin: 4px 0; }
+  .note { color: var(--text-2); font-size: 12px; margin-top: 6px; }
+  .loading { opacity: .5; transition: opacity .15s; }
+  .empty { padding: 60px 0; text-align: center; color: var(--text-2); }
+  footer { color: var(--text-2); font-size: 12px; text-align: center; padding: 10px; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Burger Town · Sales Analytics</h1>
+    <div class="sub" id="subtitle">Loading…</div>
+  </div>
+  <div class="sub" id="timing"></div>
+</header>
+
+<main>
+  <section class="filters" id="filters">
+    <div class="field"><label>From</label><input type="date" id="start"></div>
+    <div class="field"><label>To</label><input type="date" id="end"></div>
+    <div class="field"><label>Quick range</label>
+      <div class="tools" id="presets">
+        <button class="chip" data-days="30">30d</button>
+        <button class="chip" data-days="90">90d</button>
+        <button class="chip" data-days="180">6m</button>
+        <button class="chip on" data-days="0">All</button>
+      </div></div>
+    <div class="field"><label>Outlet</label><details class="dd" id="dd-outlet"></details></div>
+    <div class="field"><label>Category</label><details class="dd" id="dd-group"></details></div>
+    <div class="field"><label>Order type</label><details class="dd" id="dd-order_type"></details></div>
+    <div class="field"><label>Payment / channel</label><details class="dd" id="dd-settlement"></details></div>
+    <div class="field"><label>&nbsp;</label><div class="tools">
+      <button id="reset">Reset</button>
+      <button class="primary" id="export">Export CSV</button></div></div>
+  </section>
+
+  <section class="kpis" id="kpis"></section>
+
+  <div id="content" class="grid">
+    <div class="card span8">
+      <div class="card-head"><h2>Trend over time</h2>
+        <div class="tools">
+          <select id="metric"><option value="revenue">Revenue</option><option value="orders">Orders</option></select>
+          <select id="grain"><option value="auto">Auto</option><option value="day">Daily</option>
+            <option value="week">Weekly</option><option value="month">Monthly</option></select>
+          <button class="chip" data-table="trend">Table</button></div></div>
+      <div class="plot tall"><canvas id="c-trend"></canvas></div><div class="note" id="trend-note"></div><div class="tablewrap" id="t-trend" hidden></div>
+    </div>
+    <div class="card span4"><h2 style="margin-bottom:8px">Insights</h2>
+      <ul class="insights" id="insights"></ul>
+      <div class="note">Rule-based insights computed from the filtered data.</div></div>
+
+    <div class="card span6">
+      <div class="card-head"><h2>Revenue by outlet</h2><button class="chip" data-table="outlet">Table</button></div>
+      <div class="plot"><canvas id="c-outlet"></canvas></div><div class="tablewrap" id="t-outlet" hidden></div></div>
+    <div class="card span6">
+      <div class="card-head"><h2>Top 10 items by revenue</h2><button class="chip" data-table="items">Table</button></div>
+      <div class="plot"><canvas id="c-items"></canvas></div><div class="tablewrap" id="t-items" hidden></div></div>
+
+    <div class="card span4">
+      <div class="card-head"><h2>Order type</h2><button class="chip" data-table="type">Table</button></div>
+      <div class="plot"><canvas id="c-type"></canvas></div><div class="tablewrap" id="t-type" hidden></div></div>
+    <div class="card span4">
+      <div class="card-head"><h2>Revenue by category</h2><button class="chip" data-table="group">Table</button></div>
+      <div class="plot"><canvas id="c-group"></canvas></div><div class="tablewrap" id="t-group" hidden></div></div>
+    <div class="card span4">
+      <div class="card-head"><h2>Payment / channel</h2><button class="chip" data-table="settle">Table</button></div>
+      <div class="plot"><canvas id="c-settle"></canvas></div><div class="tablewrap" id="t-settle" hidden></div></div>
+
+    <div class="card span12">
+      <div class="card-head"><h2>Revenue by hour of day</h2><button class="chip" data-table="hour">Table</button></div>
+      <div class="plot"><canvas id="c-hour"></canvas></div><div class="tablewrap" id="t-hour" hidden></div></div>
+  </div>
+  <div class="empty" id="empty" hidden>No data for these filters. Try widening the date range.</div>
+</main>
+<footer>Data: 300K line items · FastAPI + SQLite + Chart.js</footer>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const inr = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 });
+const num = new Intl.NumberFormat('en-IN');
+const compact = new Intl.NumberFormat('en-IN', { notation: 'compact', maximumFractionDigits: 1 });
+const DIMS = { outlet: 'Outlet', group: 'Category', order_type: 'Order type', settlement: 'Payment / channel' };
+// Colour follows the entity (fixed by name), not its rank, so filters never repaint survivors.
+const TYPE_COLOR = { 'Dine-In': '--s1', 'Delivery': '--s2', 'Takeaway': '--s3' };
+
+let META, DATA, sel = { outlet: new Set(), group: new Set(), order_type: new Set(), settlement: new Set() };
+const charts = {};
+let controller = null, timer = null;
+
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+
+/* ---------- filters ---------- */
+function buildDropdown(key, options) {
+  const el = $('#dd-' + key);
+  el.innerHTML = `<summary class="btn" id="sum-${key}">All</summary><div class="menu">` +
+    options.map(o => `<label><input type="checkbox" value="${o}"> ${o}</label>`).join('') + `</div>`;
+  el.querySelectorAll('input').forEach(cb => cb.addEventListener('change', () => {
+    cb.checked ? sel[key].add(cb.value) : sel[key].delete(cb.value);
+    updateSummary(key); schedule();
+  }));
+}
+function updateSummary(key) {
+  const n = sel[key].size;
+  $('#sum-' + key).textContent = n === 0 ? 'All' : n === 1 ? [...sel[key]][0] : `${n} selected`;
+}
+document.addEventListener('click', (e) => {   // close dropdowns when clicking elsewhere
+  document.querySelectorAll('details.dd[open]').forEach(d => { if (!d.contains(e.target)) d.open = false; });
+});
+
+function params(extra = {}) {
+  const p = new URLSearchParams();
+  if ($('#start').value) p.set('start', $('#start').value);
+  if ($('#end').value) p.set('end', $('#end').value);
+  for (const k in sel) [...sel[k]].forEach(v => p.append(k, v));
+  for (const k in extra) p.set(k, extra[k]);
+  return p.toString();
+}
+
+function schedule() { clearTimeout(timer); timer = setTimeout(load, 150); }   // debounce rapid changes
+
+async function load() {
+  if (controller) controller.abort();               // cancel the stale request
+  controller = new AbortController();
+  $('#content').classList.add('loading');
+  const t0 = performance.now();
+  try {
+    const r = await fetch('/api/dashboard?' + params({ grain: $('#grain').value }), { signal: controller.signal });
+    if (!r.ok) throw new Error(await r.text());
+    DATA = await r.json();
+    render();
+    $('#timing').textContent = `Loaded in ${Math.round(performance.now() - t0)} ms`;
+  } catch (e) { if (e.name !== 'AbortError') $('#timing').textContent = 'Error: ' + e.message; }
+  $('#content').classList.remove('loading');
+}
+
+/* ---------- rendering ---------- */
+function delta(cur, prev) {
+  if (prev == null || !prev) return '<span>&nbsp;</span>';
+  const d = cur / prev - 1, cls = d >= 0 ? 'up' : 'down';
+  return `<span class="${cls}">${d >= 0 ? '▲' : '▼'} ${Math.abs(d * 100).toFixed(1)}%</span> vs previous period`;
+}
+function renderKpis() {
+  const k = DATA.kpis, p = DATA.previous;
+  const cards = [
+    ['Total revenue', inr.format(k.revenue), delta(k.revenue, p?.revenue)],
+    ['Orders', num.format(k.orders), delta(k.orders, p?.orders)],
+    ['Avg order value', inr.format(k.aov), delta(k.aov, p?.aov)],
+    ['Items per order', k.items_per_order.toFixed(2), '&nbsp;'],
+    ['Records (line items)', num.format(k.line_items), `of ${num.format(META.total_records)} total`],
+  ];
+  $('#kpis').innerHTML = cards.map(([l, v, d]) =>
+    `<div class="card kpi"><div class="label">${l}</div><div class="value">${v}</div><div class="delta">${d}</div></div>`).join('');
+}
+
+function baseOptions(horizontal) {
+  const text = css('--text-2'), grid = css('--grid');
+  return {
+    responsive: true, maintainAspectRatio: false, animation: { duration: 250 },
+    indexAxis: horizontal ? 'y' : 'x',
+    interaction: { mode: horizontal ? 'nearest' : 'index', intersect: false, axis: horizontal ? 'y' : 'x' },
+    plugins: { legend: { display: false },
+      tooltip: { callbacks: { label: (c) => ` ${c.dataset.label}: ${c.dataset.fmt ? c.dataset.fmt(c.parsed[horizontal ? 'x' : 'y']) : c.formattedValue}` } } },
+    scales: horizontal
+      ? { x: { beginAtZero: true, grid: { color: grid }, border: { display: false },
+               ticks: { color: text, callback: (v) => '₹' + compact.format(v) } },
+          y: { grid: { display: false }, border: { display: false }, ticks: { color: text } } }
+      : { x: { grid: { display: false }, border: { display: false }, ticks: { color: text, maxRotation: 0, autoSkip: true } },
+          y: { beginAtZero: true, grid: { color: grid }, border: { display: false },
+               ticks: { color: text, callback: (v) => '₹' + compact.format(v) } } },
+  };
+}
+
+function upsert(id, config) {
+  if (charts[id]) { charts[id].destroy(); }
+  charts[id] = new Chart($('#c-' + id), config);
+}
+
+function barChart(id, rows, { horizontal = false, labelKey = 'name', colors } = {}) {
+  const fmt = (v) => inr.format(v);
+  upsert(id, { type: 'bar', data: {
+      labels: rows.map(r => r[labelKey]),
+      datasets: [{ label: 'Revenue', data: rows.map(r => r.revenue), fmt,
+        backgroundColor: colors ? rows.map(colors) : css('--s1'),
+        borderRadius: 4, borderSkipped: false, maxBarThickness: 28 }] },
+    options: baseOptions(horizontal) });
+}
+
+function renderCharts() {
+  const metric = $('#metric').value, fmt = metric === 'revenue' ? (v) => inr.format(v) : (v) => num.format(v);
+  const full = DATA.timeseries.filter(r => !r.partial);
+  const ts = full.length ? full : DATA.timeseries, o = baseOptions(false);
+  $('#trend-note').textContent = ts.length < DATA.timeseries.length
+    ? `Incomplete first/last ${DATA.grain} excluded from the line (still in the table).` : '';
+  o.scales.y.ticks.callback = (v) => (metric === 'revenue' ? '₹' : '') + compact.format(v);
+  o.scales.y.beginAtZero = false;
+  o.scales.x.ticks.maxTicksLimit = 10;
+  o.scales.x.ticks.callback = function (v) {
+    const s = this.getLabelForValue(v);
+    return DATA.grain === 'month' ? s.slice(0, 7) : s.slice(5);
+  };
+  o.elements = { point: { radius: 0, hoverRadius: 5, hitRadius: 12 } };
+  upsert('trend', { type: 'line', data: { labels: ts.map(r => r.period),
+      datasets: [{ label: metric === 'revenue' ? 'Revenue' : 'Orders', data: ts.map(r => r[metric]), fmt,
+        borderColor: css('--s1'), backgroundColor: css('--s1'), borderWidth: 2, tension: 0.25, fill: false }] }, options: o });
+
+  barChart('outlet', DATA.by_outlet, { horizontal: true });
+  barChart('items', DATA.top_items, { horizontal: true });
+  barChart('group', DATA.by_group, { horizontal: true });
+  barChart('settle', DATA.by_settlement, { horizontal: true });
+  barChart('hour', DATA.by_hour.map(h => ({ ...h, name: String(h.hour).padStart(2, '0') + ':00' })));
+
+  // Order type: doughnut, colour fixed per entity; legend shown because >= 2 slices.
+  const tt = DATA.by_order_type, total = tt.reduce((s, r) => s + r.revenue, 0) || 1;
+  upsert('type', { type: 'doughnut', data: { labels: tt.map(r => r.name),
+      datasets: [{ label: 'Revenue', data: tt.map(r => r.revenue), fmt: (v) => inr.format(v),
+        backgroundColor: tt.map(r => css(TYPE_COLOR[r.name] || '--text-2')), borderColor: css('--surface'), borderWidth: 2 }] },
+    options: { responsive: true, maintainAspectRatio: false, cutout: '62%',
+      plugins: { legend: { position: 'bottom', labels: { color: css('--text'), usePointStyle: true,
+          generateLabels: (ch) => ch.data.labels.map((l, i) => ({ text: `${l} · ${(tt[i].revenue / total * 100).toFixed(0)}%`,
+            fillStyle: ch.data.datasets[0].backgroundColor[i], strokeStyle: ch.data.datasets[0].backgroundColor[i], pointStyle: 'circle', index: i })) } },
+        tooltip: { callbacks: { label: (c) => ` ${c.label}: ${inr.format(c.parsed)} (${(c.parsed / total * 100).toFixed(1)}%)` } } } } });
+}
+
+function renderTables() {
+  const mk = (id, head, rows) => {
+    $('#t-' + id).innerHTML = `<table class="t"><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>` +
+      rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('') + '</tbody></table>';
+  };
+  mk('trend', ['Period', 'Revenue', 'Orders'], DATA.timeseries.map(r => [r.period + (r.partial ? ' (partial)' : ''), inr.format(r.revenue), num.format(r.orders)]));
+  const dim = (id, rows) => mk(id, ['Name', 'Revenue', 'Orders'], rows.map(r => [r.name, inr.format(r.revenue), num.format(r.orders)]));
+  dim('outlet', DATA.by_outlet); dim('type', DATA.by_order_type); dim('group', DATA.by_group); dim('settle', DATA.by_settlement);
+  mk('items', ['Item', 'Revenue', 'Units'], DATA.top_items.map(r => [r.name, inr.format(r.revenue), num.format(r.units)]));
+  mk('hour', ['Hour', 'Revenue', 'Orders'], DATA.by_hour.map(r => [String(r.hour).padStart(2, '0') + ':00', inr.format(r.revenue), num.format(r.orders)]));
+}
+
+function render() {
+  const empty = DATA.kpis.orders === 0;
+  $('#empty').hidden = !empty; $('#content').hidden = empty;
+  renderKpis();
+  $('#insights').innerHTML = DATA.insights.map(t => `<li>${t}</li>`).join('');
+  if (empty) return;
+  renderCharts(); renderTables();
+}
+
+/* ---------- wiring ---------- */
+document.querySelectorAll('[data-table]').forEach(b => b.addEventListener('click', () => {
+  const t = $('#t-' + b.dataset.table), plot = t.previousElementSibling;
+  t.hidden = !t.hidden; plot.hidden = !t.hidden; b.classList.toggle('on', !t.hidden);
+}));
+['start', 'end'].forEach(id => $('#' + id).addEventListener('change', () => {
+  document.querySelectorAll('#presets .chip').forEach(c => c.classList.remove('on')); schedule(); }));
+['metric', 'grain'].forEach(id => $('#' + id).addEventListener('change', () => id === 'grain' ? schedule() : renderCharts()));
+$('#presets').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  const days = +b.dataset.days;
+  document.querySelectorAll('#presets .chip').forEach(c => c.classList.toggle('on', c === b));
+  if (!days) { $('#start').value = ''; $('#end').value = ''; }
+  else {  // "last N days" is anchored to the last date in the data, not today's date
+    const end = new Date(META.max_date + 'T00:00:00'), start = new Date(end);
+    start.setDate(start.getDate() - days + 1);
+    $('#start').value = start.toISOString().slice(0, 10); $('#end').value = META.max_date;
+  }
+  schedule();
+});
+$('#reset').addEventListener('click', () => {
+  $('#start').value = ''; $('#end').value = '';
+  for (const k in sel) { sel[k].clear(); updateSummary(k); }
+  document.querySelectorAll('.menu input').forEach(c => c.checked = false);
+  document.querySelectorAll('#presets .chip').forEach(c => c.classList.toggle('on', c.dataset.days === '0'));
+  schedule();
+});
+$('#export').addEventListener('click', () => { location.href = '/api/export.csv?' + params(); });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => DATA && render());
+
+(async function init() {
+  META = await (await fetch('/api/meta')).json();
+  $('#start').min = $('#end').min = META.min_date; $('#start').max = $('#end').max = META.max_date;
+  $('#subtitle').textContent = `${num.format(META.total_records)} line items · ${num.format(META.total_orders)} orders · ${META.min_date} to ${META.max_date}`;
+  buildDropdown('outlet', META.outlets); buildDropdown('group', META.groups);
+  buildDropdown('order_type', META.order_types); buildDropdown('settlement', META.settlements);
+  load();
+})();
+</script>
+</body>
+</html>
